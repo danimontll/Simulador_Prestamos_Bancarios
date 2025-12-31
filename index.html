@@ -1,0 +1,514 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Simulador de Préstamos — Matemáticas Discretas</title>
+  <link rel="stylesheet" href="styles.css" />
+
+  <!-- Charts -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <!-- Graph -->
+  <script src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
+
+  <!-- Excel export (XLSX) -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+</head>
+
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">∑</div>
+      <div>
+        <h1>Simulador Interactivo de Préstamos Bancarios</h1>
+        <p>Discretas en la vida real: sucesiones, recurrencias, grafos, reglas lógicas y estados — explicado para principiantes</p>
+      </div>
+    </div>
+
+    <div class="top-actions">
+      <button class="pill" id="btnTour" type="button">Guía rápida</button>
+      <a class="pill" href="#tabs">Ver simulación</a>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- PANEL IZQUIERDO -->
+    <section class="panel">
+      <div class="panelHead">
+        <div>
+          <h2>Ingreso de datos</h2>
+          <p class="muted">
+            Un préstamo se actualiza <b>mes a mes</b> (pasos discretos). Eso crea una <b>sucesión</b> de saldos y se calcula con una
+            <b>recurrencia</b>. Si añadimos decisiones (extra / atraso / score), aparece un <b>árbol</b>.
+          </p>
+        </div>
+
+        <div class="switchRow">
+          <label class="toggle">
+            <input type="checkbox" id="autoAjustar" />
+            <span class="toggle-ui"></span>
+            <span>Auto-ajustar monto</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="howto" id="howtoBox">
+        <h3>Cómo usarlo (3 pasos)</h3>
+        <ol>
+          <li>Completa tipo, score, historial y datos del préstamo.</li>
+          <li>Presiona <b>Generar simulación</b>.</li>
+          <li>Explora pestañas: <b>Recurrencia</b>, <b>Árbol/Grafo</b>, <b>Estados</b> y <b>Eventos</b>.</li>
+        </ol>
+      </div>
+
+      <form id="form">
+        <div class="grid">
+          <label>
+            Tipo de préstamo
+            <select id="tipo">
+              <option value="consumo">Consumo</option>
+              <option value="vehicular">Vehicular</option>
+              <option value="hipotecario">Hipotecario</option>
+              <option value="estudiantil">Estudiantil</option>
+            </select>
+            <small class="hint">Afecta rangos típicos (simulados).</small>
+          </label>
+
+          <label>
+            Score crediticio (simulado)
+            <select id="score">
+              <option value="alto">Alto</option>
+              <option value="medio" selected>Medio</option>
+              <option value="bajo">Bajo</option>
+            </select>
+            <small class="hint">No es real: se usa para explicar cómo cambia el riesgo.</small>
+          </label>
+
+          <label class="span2">
+            Historial crediticio (simulado)
+            <div class="checks">
+              <label class="check"><input type="checkbox" id="h_atrasos"> He tenido atrasos</label>
+              <label class="check"><input type="checkbox" id="h_deudas"> Varias deudas activas</label>
+              <label class="check"><input type="checkbox" id="h_corto"> Historial corto</label>
+            </div>
+            <small class="hint">Afecta tasa sugerida, límite de monto y decisión de aprobación.</small>
+          </label>
+
+          <label>
+            Ingreso mensual (recomendado)
+            <input id="ingreso" type="number" min="0" step="0.01" value="800" />
+            <small class="hint">Ayuda a estimar esfuerzo de pago y aprobación simulada.</small>
+          </label>
+
+          <label>
+            Pago extra mensual (opcional)
+            <input id="extra" type="number" min="0" step="0.01" value="50" />
+            <small class="hint">Reduce intereses y puede acortar meses.</small>
+          </label>
+
+          <label>
+            Capital (USD)
+            <input id="capital" type="number" min="1" step="0.01" value="10000" required />
+            <small class="hint">Monto solicitado.</small>
+          </label>
+
+          <label>
+            Tasa anual (%)
+            <input id="tasa" type="number" min="0" step="0.01" value="15" required />
+            <small class="hint">Se convierte a tasa mensual i = tasa/12.</small>
+          </label>
+
+          <label>
+            Plazo (meses)
+            <input id="meses" type="number" min="1" step="1" value="24" required />
+            <small class="hint">Número de pasos discretos (n).</small>
+          </label>
+
+          <label>
+            Vista del árbol/grafo
+            <select id="modoGrafo">
+              <option value="arbol_lineal" selected>Árbol lineal (exacto mes a mes)</option>
+              <option value="ramificado">Árbol ramificado (escenarios)</option>
+            </select>
+            <small class="hint">Lineal = explica nodo por mes. Ramificado = decisiones.</small>
+          </label>
+
+          <label class="span2">
+            Condiciones sugeridas (simulación)
+            <div class="suggestRow">
+              <button class="btn small" type="button" id="btnSugerir">Aplicar sugerencias</button>
+              <span class="pill small" id="pillSug">—</span>
+            </div>
+            <small class="hint">Sugerencias basadas en tipo + score + historial simulado.</small>
+          </label>
+        </div>
+
+        <div class="actions">
+          <button class="btn primary" type="submit">Generar simulación</button>
+          <button class="btn" type="button" id="btnDemo">Cargar ejemplo</button>
+          <button class="btn ghost" type="reset">Limpiar</button>
+        </div>
+      </form>
+
+      <div class="callout">
+        <h3>¿Qué tiene que ver esto con Matemáticas Discretas?</h3>
+        <div class="chiprow">
+          <span class="chip">Sucesión</span>
+          <span class="chip">Recurrencia</span>
+          <span class="chip">Grafo / Árbol</span>
+          <span class="chip">Lógica</span>
+          <span class="chip">Estados</span>
+          <span class="chip">Complejidad</span>
+        </div>
+
+        <p class="muted">
+          En cada mes k se actualiza el saldo con una regla (recurrencia). Eso genera una sucesión.
+          Si añadimos decisiones (extra, atraso, score) se modela con árboles/grafos y reglas lógicas.
+          Además, se puede representar como una máquina de estados (al día, atraso, mora…).
+        </p>
+
+        <div class="sabias">
+          <b>¿Sabías que?</b> Los bancos simulan escenarios por etapas. Eso se parece a explorar un árbol de decisiones:
+          “si el cliente paga extra”, “si se atrasa”, “si cambia la tasa”… (modelos discretos).
+        </div>
+      </div>
+
+      <div class="disclaimer">
+        <b>Aviso:</b> Simulador educativo. No otorga préstamos, no consulta buró, no guarda datos en servidores.
+        La “aprobación” y límites mostrados son una <b>simulación</b> para fines académicos.
+      </div>
+    </section>
+
+    <!-- PANEL DERECHO -->
+    <section class="panel" id="tabs">
+      <div class="tabs">
+        <button class="tab active" data-tab="resumen">Resumen</button>
+        <button class="tab" data-tab="escenarios">Escenarios</button>
+        <button class="tab" data-tab="tabla">Tabla</button>
+        <button class="tab" data-tab="recurrencia">Recurrencia</button>
+        <button class="tab" data-tab="grafo">Árbol / Grafo</button>
+        <button class="tab" data-tab="eventos">Eventos discretos</button>
+        <button class="tab" data-tab="estados">Estados</button>
+        <button class="tab" data-tab="reglas">Reglas lógicas</button>
+        <button class="tab" data-tab="complejidad">Big-O</button>
+        <button class="tab" data-tab="historial">Historial</button>
+      </div>
+
+      <!-- RESUMEN -->
+      <div class="tabpage active" id="resumen">
+        <div class="kpis">
+          <div class="kpi"><span>Decisión simulada</span><b id="kpiDecision">—</b></div>
+          <div class="kpi"><span>Límite de monto</span><b id="kpiLimite">—</b></div>
+          <div class="kpi"><span>Cuota base (R)</span><b id="kpiCuota">—</b></div>
+          <div class="kpi"><span>Interés total</span><b id="kpiInteres">—</b></div>
+          <div class="kpi"><span>Meses reales</span><b id="kpiMesesReales">—</b></div>
+        </div>
+
+        <div class="risk">
+          <div class="dot" id="riskDot"></div>
+          <div>
+            <b id="riskTitle">Semáforo financiero</b>
+            <div class="muted" id="riskMsg">Ingresa tu ingreso para evaluar esfuerzo de pago.</div>
+          </div>
+        </div>
+
+        <div class="cards2">
+          <div class="card">
+            <h3>Evolución del saldo</h3>
+            <p class="muted tiny">Proceso discreto: un punto por mes.</p>
+            <canvas id="chartSaldo"></canvas>
+          </div>
+          <div class="card">
+            <h3>Intereses vs Capital</h3>
+            <p class="muted tiny">Costo (interés) vs reducción real de deuda.</p>
+            <canvas id="chartPie"></canvas>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:12px;">
+          <h3>✅ Recomendaciones (para usuarios sin experiencia)</h3>
+          <div id="adviceBox" class="stepBox">Genera una simulación para ver recomendaciones.</div>
+        </div>
+      </div>
+
+      <!-- ESCENARIOS -->
+      <div class="tabpage" id="escenarios">
+        <div class="note">
+          <b>Escenarios:</b> Conservador (sin extra), Recomendado (extra mensual), Agresivo (extra más alto).
+          En discretas: cada escenario es una “ruta” distinta.
+        </div>
+
+        <div class="scenarioBar">
+          <button class="btn small" id="btnSc1">Conservador</button>
+          <button class="btn small" id="btnSc2">Recomendado</button>
+          <button class="btn small" id="btnSc3">Agresivo</button>
+          <span class="pill small" id="scPill">—</span>
+        </div>
+
+        <div class="tablewrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Escenario</th>
+                <th>Extra mensual</th>
+                <th>Meses</th>
+                <th>Interés total</th>
+                <th>Total pagado</th>
+              </tr>
+            </thead>
+            <tbody id="scBody"></tbody>
+          </table>
+        </div>
+
+        <div class="card" style="margin-top:12px;">
+          <h3>Interpretación</h3>
+          <div class="stepBox" id="scExplain">Genera una simulación para comparar escenarios.</div>
+        </div>
+      </div>
+
+      <!-- TABLA -->
+      <div class="tabpage" id="tabla">
+        <div class="tablebar">
+          <div class="muted">Tabla de amortización (método francés — cuota fija por tramo)</div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button class="btn small primary" id="btnXLSX">Exportar Excel (.xlsx)</button>
+          </div>
+        </div>
+
+        <div class="note">
+          <b>Cómo leer:</b> cada fila es un mes k. Se aplica interés, se paga, se amortiza y se obtiene S<sub>k+1</sub>.
+          Es la recurrencia del préstamo.
+        </div>
+
+        <div class="tablewrap">
+          <table>
+            <thead>
+              <tr>
+                <th>k</th>
+                <th>Estado</th>
+                <th>Saldo S<sub>k</sub></th>
+                <th>Interés I<sub>k</sub></th>
+                <th>Amortización A<sub>k</sub></th>
+                <th>Pago</th>
+                <th>Saldo S<sub>k+1</sub></th>
+                <th>Evento</th>
+              </tr>
+            </thead>
+            <tbody id="tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- RECURRENCIA -->
+      <div class="tabpage" id="recurrencia">
+        <div class="recGrid">
+          <div class="card">
+            <h3>Relación de recurrencia</h3>
+            <div class="formula">
+              <div><b>Regla mensual:</b></div>
+              <div class="mono">S<sub>k+1</sub> = S<sub>k</sub>(1+i) − Pago<sub>k</sub></div>
+              <div class="muted tiny" style="margin-top:6px;">
+                En francés: Pago<sub>k</sub> ≈ R + extra (puede cambiar con eventos discretos).
+              </div>
+            </div>
+
+            <div class="stepControls">
+              <button class="btn small" id="btnPrev">← Anterior</button>
+              <button class="btn small primary" id="btnNext">Siguiente →</button>
+              <button class="btn small" id="btnPlay">▶ Reproducir</button>
+              <span class="pill small" id="stepPill">k=—</span>
+            </div>
+
+            <div class="stepBox" id="stepBox">Genera una simulación para ver el paso a paso.</div>
+          </div>
+
+          <div class="card">
+            <h3>Glosario</h3>
+            <ul class="muted">
+              <li><b>Sucesión:</b> lista de saldos por mes.</li>
+              <li><b>Recurrencia:</b> regla que produce el siguiente saldo.</li>
+              <li><b>Evento discreto:</b> algo que cambia un mes (atraso, tasa, refinanciación).</li>
+              <li><b>Estado:</b> etiqueta del préstamo (al día, atraso…).</li>
+            </ul>
+            <div class="note">
+              <b>Tip:</b> Usa “Eventos discretos” para simular atrasos o refinanciación y ver cómo cambia la sucesión.
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- GRAFO -->
+      <div class="tabpage" id="grafo">
+        <div class="tablebar">
+          <div class="muted">Árbol interactivo (clic en nodo para explicación)</div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button class="btn small" id="btnFocus">Enfocar</button>
+            <button class="btn small" id="btnGoRec">Ir a Recurrencia</button>
+          </div>
+        </div>
+
+        <div class="note">
+          <b>Lectura:</b> nodo = estado del mes k, arista = aplicar la recurrencia. En modo ramificado verás rutas alternativas.
+        </div>
+
+        <div id="graph" class="graph"></div>
+
+        <div class="card" style="margin-top:12px;">
+          <h3>🧠 Explicación del nodo</h3>
+          <div id="nodeExplain" class="stepBox">Haz clic en un nodo para ver qué ocurre en ese mes.</div>
+        </div>
+      </div>
+
+      <!-- EVENTOS -->
+      <div class="tabpage" id="eventos">
+        <div class="note">
+          <b>Eventos discretos:</b> En un banco real ocurren cambios puntuales (pago parcial, atraso, tasa variable, refinanciación).
+          Aquí puedes simularlos en un mes k para ver cómo se modifica la sucesión y la recurrencia.
+        </div>
+
+        <div class="eventGrid">
+          <div class="card">
+            <h3>Aplicar evento</h3>
+            <div class="grid2">
+              <label>
+                Mes k
+                <input id="evMes" type="number" min="1" step="1" value="3" />
+                <small class="hint">Mes donde ocurre el evento.</small>
+              </label>
+
+              <label>
+                Tipo de evento
+                <select id="evTipo">
+                  <option value="pago_parcial">Pago parcial (%)</option>
+                  <option value="no_pago">No pago (atraso)</option>
+                  <option value="extra_unico">Extra único (USD)</option>
+                  <option value="cambio_tasa">Cambio de tasa anual (%)</option>
+                  <option value="refinanciar">Refinanciación (nueva tasa y nuevo plazo)</option>
+                </select>
+                <small class="hint">Eventos cambian Pago<sub>k</sub> o i o el plazo restante.</small>
+              </label>
+
+              <label id="evValWrap">
+                Valor del evento
+                <input id="evValor" type="number" step="0.01" value="50" />
+                <small class="hint" id="evHint">Según el evento: % / USD / nueva tasa / nuevo plazo.</small>
+              </label>
+
+              <label id="evVal2Wrap" class="hidden">
+                Valor 2 (solo refinanciación)
+                <input id="evValor2" type="number" step="1" value="24" />
+                <small class="hint">Nuevo plazo (meses) desde el mes k.</small>
+              </label>
+            </div>
+
+            <div class="actions">
+              <button class="btn primary" id="btnAplicarEvento" type="button">Aplicar evento y recalcular</button>
+              <button class="btn" id="btnLimpiarEventos" type="button">Limpiar eventos</button>
+            </div>
+
+            <div class="stepBox" id="evExplain">Primero genera una simulación, luego aplica eventos.</div>
+          </div>
+
+          <div class="card">
+            <h3>Eventos activos</h3>
+            <div class="muted tiny">Se guardan como lista y se aplican al recalcular (modelo discreto por eventos).</div>
+            <div class="eventList" id="eventList">—</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ESTADOS -->
+      <div class="tabpage" id="estados">
+        <div class="note">
+          <b>Máquina de estados:</b> un préstamo puede pasar por estados según el comportamiento de pago.
+          Esto se modela como un autómata finito: estados + transiciones.
+        </div>
+
+        <div class="card">
+          <h3>Estado actual y transiciones</h3>
+          <div class="stateRow">
+            <div class="stateBadge" id="stateBadge">—</div>
+            <div class="muted" id="stateExplain">Genera una simulación para ver el estado por mes.</div>
+          </div>
+          <div class="stateTableWrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Mes k</th>
+                  <th>Estado</th>
+                  <th>Condición (discreta)</th>
+                </tr>
+              </thead>
+              <tbody id="stateBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- REGLAS -->
+      <div class="tabpage" id="reglas">
+        <div class="note">
+          <b>Lógica proposicional:</b> reglas tipo “SI… ENTONCES…” para clasificar riesgo y aprobación (simulado).
+        </div>
+
+        <div class="card">
+          <h3>Reglas aplicadas a tu caso</h3>
+          <div class="stepBox" id="rulesBox">Genera una simulación para ver reglas evaluadas.</div>
+        </div>
+      </div>
+
+      <!-- COMPLEJIDAD -->
+      <div class="tabpage" id="complejidad">
+        <div class="note">
+          <b>Complejidad (Big-O):</b> mide cuánto crece el trabajo del algoritmo al aumentar n (meses).
+        </div>
+
+        <div class="card">
+          <h3>Costos del simulador</h3>
+          <div class="stepBox" id="bigOBox">Genera una simulación para ver Big-O y conteos.</div>
+        </div>
+      </div>
+
+      <!-- HISTORIAL -->
+      <div class="tabpage" id="historial">
+        <div class="note">
+          <b>Historial local:</b> se guarda en tu navegador (localStorage). No hay base de datos ni servidores.
+        </div>
+
+        <div class="tablebar">
+          <div class="muted">Simulaciones guardadas</div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button class="btn small" id="btnGuardar">Guardar simulación actual</button>
+            <button class="btn small" id="btnBorrarTodo">Borrar todo</button>
+          </div>
+        </div>
+
+        <div class="historyList" id="historyList">—</div>
+      </div>
+    </section>
+  </main>
+
+  <!-- TOUR MODAL -->
+  <div class="modal hidden" id="tourModal">
+    <div class="modalCard">
+      <div class="modalHead">
+        <b>Guía rápida (para usuarios nuevos)</b>
+        <button class="btn small" id="btnCloseTour">Cerrar</button>
+      </div>
+      <div class="modalBody" id="tourBody"></div>
+      <div class="modalFoot">
+        <button class="btn small" id="btnTourPrev">←</button>
+        <button class="btn small primary" id="btnTourNext">→</button>
+        <span class="pill small" id="tourPill">1/5</span>
+      </div>
+    </div>
+  </div>
+
+  <footer class="footer">
+    Matemáticas Discretas aplicadas — proyecto educativo (sin BD, sin aprobación real).
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
